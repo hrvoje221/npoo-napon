@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Napon L1</title>
+<style>
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+         font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; }
+  .card { text-align:center; padding:32px 40px; border-radius:16px; background:#1e293b; max-width:90vw; }
+  h1 { font-size:18px; font-weight:500; color:#94a3b8; margin:0 0 8px; }
+  #value { font-size:clamp(56px, 18vw, 120px); font-weight:700; font-variant-numeric:tabular-nums; }
+  .unit { font-size:0.35em; color:#94a3b8; margin-left:6px; }
+  #status { margin-top:12px; font-size:14px; }
+  .ok { color:#4ade80; } .warn { color:#facc15; } .err { color:#f87171; }
+  #time { color:#64748b; font-size:13px; margin-top:4px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Napon faze 1 (L1)</h1>
+  <div><span id="value">--</span><span class="unit">V</span></div>
+  <div id="status">Učitavanje...</div>
+  <div id="time"></div>
+</div>
+<script>
+async function refresh() {
+  const st = document.getElementById('status');
+  try {
+    const s = await (await fetch('/api/value', { cache: 'no-store' })).json();
+    const v = s.value;
+    document.getElementById('value').textContent =
+      v === null || v === undefined ? '--' : (typeof v === 'number' ? v.toFixed(1) : String(v));
+    if (!s.mqtt) { st.textContent = '● ' + (s.error || 'Nije spojeno na broker'); st.className = 'err'; }
+    else if (s.fresh) { st.textContent = '● PLC šalje podatke'; st.className = 'ok'; }
+    else { st.textContent = '● Spojeno na broker, ali PLC ne šalje'; st.className = 'warn'; }
+    document.getElementById('time').textContent =
+      s.received ? 'Zadnja poruka: ' + new Date(s.received).toLocaleTimeString('hr-HR') : '';
+  } catch (e) { st.textContent = '● Server nije dostupan'; st.className = 'err'; }
+}
+refresh(); setInterval(refresh, 1000);
+</script>
+</body>
+</html>
