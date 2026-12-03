@@ -3,41 +3,234 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Napon L1</title>
+<title>NPOO HMI</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
-         font-family: system-ui, sans-serif; background:#0f172a; color:#e2e8f0; }
-  .card { text-align:center; padding:32px 40px; border-radius:16px; background:#1e293b; max-width:90vw; }
-  h1 { font-size:18px; font-weight:500; color:#94a3b8; margin:0 0 8px; }
-  #value { font-size:clamp(56px, 18vw, 120px); font-weight:700; font-variant-numeric:tabular-nums; }
-  .unit { font-size:0.35em; color:#94a3b8; margin-left:6px; }
-  #status { margin-top:12px; font-size:14px; }
-  .ok { color:#4ade80; } .warn { color:#facc15; } .err { color:#f87171; }
-  #time { color:#64748b; font-size:13px; margin-top:4px; }
+  :root {
+    --bg: #eef0f2; --panel: #ffffff; --ink: #1d232a; --muted: #66707a; --line: #d5d9de;
+    --head1: #f4f5f6; --head2: #b9bdc2; --row2: #e8e9e7;
+    --ok: #1fa84f; --alarm: #e02424; --off: #c3c7cc; --accent: #2563eb;
+    --x: #2563eb; --y: #e8590c; --z: #0f9d8a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14181d; --panel: #1d232a; --ink: #e7ebef; --muted: #9aa4ae; --line: #313a44;
+      --head1: #3a434d; --head2: #262d35; --row2: #232a32; --off: #46505a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    padding: 14px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 18px; margin: 0; }
+  .status { font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--off); display: inline-block; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: #d4a000; }
+  nav { display: flex; gap: 8px; padding: 12px 16px 0; max-width: 1150px; margin: 0 auto; }
+  nav button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 10px 10px 0 0; cursor: pointer;
+    border: 1px solid var(--line); border-bottom: none; background: var(--head2); color: var(--ink); }
+  nav button.active { background: var(--panel); }
+  main { max-width: 1150px; margin: 0 auto; padding: 0 16px 32px; }
+  .page { background: var(--panel); border: 1px solid var(--line); border-radius: 0 12px 12px 12px; padding: 18px; }
+  .page[hidden] { display: none; }
+  .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  table.meas { width: 100%; border-collapse: collapse; border: 1px solid var(--line); }
+  table.meas th { background: linear-gradient(var(--head1), var(--head2)); padding: 12px; font-weight: 600; font-size: 15px; }
+  table.meas td { padding: 12px 10px; text-align: center; font-variant-numeric: tabular-nums; font-size: 18px; border-top: 1px solid var(--line); }
+  table.meas tr:nth-child(odd) td { background: var(--row2); }
+  table.meas td.ph { width: 44px; color: var(--muted); font-size: 14px; }
+  table.meas td.lampc { width: 92px; }
+  .lamp { display: inline-flex; align-items: center; justify-content: center; min-width: 74px; height: 30px; padding: 0 8px;
+    border-radius: 15px; font-size: 12px; font-weight: 700; color: #fff; background: var(--off); }
+  .lamp.ok { background: var(--ok); } .lamp.alarm { background: var(--alarm); }
+  .unit { color: var(--muted); font-size: 13px; margin-left: 3px; }
+  h2 { font-size: 16px; margin: 26px 0 12px; }
+  h2:first-child { margin-top: 0; }
+  .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .tile { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; min-width: 120px; }
+  .tile .k { font-size: 12px; color: var(--muted); } .tile .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .chartbox { position: relative; height: 320px; margin-top: 10px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { font: inherit; font-size: 13px; padding: 6px 12px; border: none; background: transparent; color: var(--ink); cursor: pointer; }
+  .seg button.active { background: var(--accent); color: #fff; }
+  .bigstate { display: flex; gap: 16px; flex-wrap: wrap; }
+  .mlamp { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 110px; }
+  .mlamp .c { width: 64px; height: 64px; border-radius: 50%; background: var(--off); border: 3px solid var(--line); }
+  .mlamp.on .c { background: var(--ok); box-shadow: 0 0 16px rgba(31,168,79,.6); }
+  .mlamp.on.stop .c { background: var(--alarm); box-shadow: 0 0 16px rgba(224,36,36,.5); }
+  .mlamp span { font-weight: 700; font-size: 14px; }
+  .bar { display: flex; align-items: flex-end; gap: 16px; }
+  .bar .track { width: 70px; height: 220px; border: 1px solid var(--line); border-radius: 8px; position: relative; background: var(--row2); overflow: hidden; }
+  .bar .fill { position: absolute; left: 0; right: 0; bottom: 0; background: var(--ok); transition: height .4s; }
+  .bar .scale { display: flex; flex-direction: column; justify-content: space-between; height: 220px; font-size: 12px; color: var(--muted); }
+  .bar .val { font-size: 34px; font-weight: 700; }
+  .note { color: var(--muted); font-size: 13px; margin-top: 18px; }
+  footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 24px; }
+  @media (max-width: 520px) { table.meas td { font-size: 16px; padding: 10px 6px; } .lamp { min-width: 60px; } }
 </style>
 </head>
 <body>
-<div class="card">
-  <h1>Napon faze 1 (L1)</h1>
-  <div><span id="value">--</span><span class="unit">V</span></div>
-  <div id="status">Učitavanje...</div>
-  <div id="time"></div>
-</div>
+<header>
+  <h1>NPOO · HMI motora</h1>
+  <div class="status"><span id="dot" class="dot"></span><span id="status">Učitavanje…</span></div>
+</header>
+
+<nav>
+  <button id="tabN" class="active" onclick="showTab('N')">Nadzor</button>
+  <button id="tabU" onclick="showTab('U')">Upravljanje</button>
+</nav>
+
+<main>
+  <section id="pageN" class="page">
+    <div class="grid3">
+      <table class="meas" id="tU"><tr><th colspan="3">Napon (V)</th></tr></table>
+      <table class="meas" id="tI"><tr><th colspan="3">Struja (A)</th></tr></table>
+      <table class="meas" id="tP"><tr><th colspan="3">Snaga (W)</th></tr></table>
+    </div>
+
+    <h2>Snimanje vibracija</h2>
+    <div class="row">
+      <div class="mlamp" id="logLamp"><div class="c"></div><span>Snimanje</span></div>
+      <div class="note" style="margin:0">Tipke WRITE i DELETE su na lokalnom HMI-u. Ovdje se vidi samo stanje snimanja.</div>
+    </div>
+
+    <h2>Vibracije (m/s²)</h2>
+    <div class="row" style="justify-content:space-between">
+      <div class="seg" id="segKind">
+        <button class="active" data-k="rms">RMS (1 s)</button><button data-k="pk">Vršna vrijednost</button>
+      </div>
+      <div class="seg" id="segWin">
+        <button data-w="120">2 min</button><button class="active" data-w="600">10 min</button><button data-w="1800">30 min</button>
+      </div>
+    </div>
+    <div class="chartbox"><canvas id="chart"></canvas></div>
+    <div class="row" style="margin-top:14px">
+      <div class="tile"><div class="k">RMS X (ISO, 5 s)</div><div class="v" id="isoX">–</div></div>
+      <div class="tile"><div class="k">RMS Y (ISO, 5 s)</div><div class="v" id="isoY">–</div></div>
+      <div class="tile"><div class="k">RMS Z (ISO, 5 s)</div><div class="v" id="isoZ">–</div></div>
+    </div>
+  </section>
+
+  <section id="pageU" class="page" hidden>
+    <div class="row" style="align-items:flex-start; gap:40px">
+      <div>
+        <h2>Brzina (frekvencija)</h2>
+        <div class="bar">
+          <div class="scale"><span>60</span><span>40</span><span>20</span><span>0</span></div>
+          <div class="track"><div class="fill" id="fFill" style="height:0"></div></div>
+          <div><div class="val"><span id="fVal">–</span><span class="unit">Hz</span></div></div>
+        </div>
+      </div>
+      <div>
+        <h2>Stanje motora</h2>
+        <div class="bigstate">
+          <div class="mlamp" id="mF"><div class="c"></div><span>FORWARD</span></div>
+          <div class="mlamp" id="mR"><div class="c"></div><span>REVERSE</span></div>
+          <div class="mlamp stop" id="mS"><div class="c"></div><span>STOP</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="note">Ova stranica prikazuje stanje. Tipke SPEED UP/DOWN/RESET i FORWARD/REVERSE/STOP rade samo na lokalnom HMI-u.</div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
 <script>
-async function refresh() {
-  const st = document.getElementById('status');
-  try {
-    const s = await (await fetch('/api/value', { cache: 'no-store' })).json();
-    const v = s.value;
-    document.getElementById('value').textContent =
-      v === null || v === undefined ? '--' : (typeof v === 'number' ? v.toFixed(1) : String(v));
-    if (s.fresh) { st.textContent = '● PLC šalje podatke'; st.className = 'ok'; }
-    else { st.textContent = '● Web radi, ali PLC trenutno ne šalje'; st.className = 'warn'; }
-    document.getElementById('time').textContent =
-      s.received ? 'Zadnja poruka: ' + new Date(s.received).toLocaleTimeString('hr-HR') : '';
-  } catch (e) { st.textContent = '● Server nije dostupan'; st.className = 'err'; }
+const $ = id => document.getElementById(id);
+const fmt = (v, d = 1) => (typeof v === 'number' && isFinite(v)) ? v.toFixed(d) : '–';
+
+// tablice napona / struje / snage, kao na V_Nadzor
+for (const [id, key] of [['tU', 'u'], ['tI', 'i'], ['tP', 'p']]) {
+  for (let n = 1; n <= 3; n++) {
+    $(id).insertAdjacentHTML('beforeend',
+      `<tr><td class="ph">L${n}</td><td id="${key}${n}">–</td><td class="lampc"><span class="lamp" id="al${key.toUpperCase()}${n}">–</span></td></tr>`);
+  }
 }
-refresh(); setInterval(refresh, 1000);
+
+function showTab(t) {
+  for (const x of ['N', 'U']) { $('page' + x).hidden = x !== t; $('tab' + x).classList.toggle('active', x === t); }
+  try { localStorage.setItem('npooTab', t); } catch (e) {}
+}
+try { const t = localStorage.getItem('npooTab'); if (t === 'U') showTab('U'); } catch (e) {}
+
+function setLamp(el, alarm, fresh) {
+  el.className = 'lamp' + (!fresh ? '' : alarm ? ' alarm' : ' ok');
+  el.textContent = !fresh ? '–' : alarm ? 'ALARM' : 'OK';
+}
+
+async function loadState() {
+  try {
+    const s = await (await fetch('/api/state', { cache: 'no-store' })).json();
+    const d = s.data || {};
+    const fresh = s.fresh && !!s.data;
+    $('dot').className = 'dot ' + (s.fresh ? 'ok' : 'bad');
+    $('status').textContent = s.fresh ? 'PLC šalje podatke' : 'PLC trenutno ne šalje';
+    for (const k of ['u', 'i', 'p']) for (let n = 1; n <= 3; n++) {
+      $(k + n).textContent = fmt(d[k + n], k === 'i' ? 2 : 1);
+      setLamp($('al' + k.toUpperCase() + n), d['al' + k.toUpperCase() + n], fresh);
+    }
+    $('logLamp').classList.toggle('on', !!d.logging);
+    for (const a of ['X', 'Y', 'Z']) $('iso' + a).textContent = fmt(d['iso' + a], 3);
+    const f = typeof d.freq === 'number' ? d.freq : null;
+    $('fVal').textContent = f === null ? '–' : f;
+    $('fFill').style.height = (f === null ? 0 : Math.max(0, Math.min(60, f)) / 60 * 100) + '%';
+    $('mF').classList.toggle('on', !!d.motorF);
+    $('mR').classList.toggle('on', !!d.motorR);
+    $('mS').classList.toggle('on', !!d.motorS);
+    $('foot').textContent = s.received ? 'Zadnji podatak: ' + new Date(s.received).toLocaleString('hr-HR') : '';
+  } catch (e) {
+    $('dot').className = 'dot bad'; $('status').textContent = 'Nema veze sa serverom';
+  }
+}
+
+// graf vibracije
+let kind = 'rms', win = 600, hist = [];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const chart = !window.Chart ? null : new Chart($('chart'), {
+  type: 'line',
+  data: { labels: [], datasets: ['X', 'Y', 'Z'].map(a => ({
+    label: a, data: [], borderColor: css('--' + a.toLowerCase()), backgroundColor: 'transparent',
+    borderWidth: 2, pointRadius: 0, tension: 0.2 })) },
+  options: {
+    animation: false, responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+    scales: {
+      x: { ticks: { maxTicksLimit: 8, color: css('--muted') }, grid: { color: css('--line') } },
+      y: { beginAtZero: true, title: { display: true, text: 'm/s²', color: css('--muted') },
+           ticks: { color: css('--muted') }, grid: { color: css('--line') } }
+    },
+    plugins: { legend: { labels: { color: css('--ink') } } }
+  }
+});
+
+function redraw() {
+  if (!chart) return;
+  const cut = Date.now() - win * 1000;
+  const pts = hist.filter(h => h.t >= cut);
+  chart.data.labels = pts.map(h => new Date(h.t).toLocaleTimeString('hr-HR'));
+  ['X', 'Y', 'Z'].forEach((a, i) => { chart.data.datasets[i].data = pts.map(h => h[kind + a] ?? null); });
+  chart.update('none');
+}
+
+async function loadHistory() {
+  try {
+    const since = hist.length ? hist[hist.length - 1].t : 0;
+    const add = await (await fetch('/api/history' + (since ? '?since=' + since : ''), { cache: 'no-store' })).json();
+    hist = hist.concat(add).slice(-1800);
+    redraw();
+  } catch (e) {}
+}
+
+for (const b of document.querySelectorAll('#segKind button')) b.onclick = () => {
+  kind = b.dataset.k; document.querySelectorAll('#segKind button').forEach(x => x.classList.toggle('active', x === b)); redraw();
+};
+for (const b of document.querySelectorAll('#segWin button')) b.onclick = () => {
+  win = +b.dataset.w; document.querySelectorAll('#segWin button').forEach(x => x.classList.toggle('active', x === b)); redraw();
+};
+
+loadState(); loadHistory();
+setInterval(loadState, 1000);
+setInterval(loadHistory, 2000);
 </script>
 </body>
 </html>
