@@ -43,8 +43,21 @@ client.on('message', (topic, buf) => {
 client.on('error', (e) => { state.error = 'MQTT greška: ' + e.message; console.error('[MQTT]', e.message); });
 client.on('close', () => { state.mqtt = false; if (!state.error) state.error = 'Veza s brokerom prekinuta'; });
 
+// HTTP ulaz za PLC (kad je MQTT port blokiran): GET /api/push?k=KLJUC&v=230.1
+const PUSH_KEY = process.env.PUSH_KEY || 'hj7f3k';
+
 const indexHtml = path.join(__dirname, 'public', 'index.html');
 http.createServer((req, res) => {
+  if (req.url.startsWith('/api/push')) {
+    const u = new URL(req.url, 'http://x');
+    if (u.searchParams.get('k') !== PUSH_KEY) { res.writeHead(403); return res.end('forbidden'); }
+    const raw = u.searchParams.get('v');
+    const num = Number(raw);
+    state.value = isNaN(num) ? raw : num;
+    state.received = new Date().toISOString();
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    return res.end('ok');
+  }
   if (req.url.startsWith('/api/value')) {
     const fresh = state.received && (Date.now() - Date.parse(state.received) < STALE_MS);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
