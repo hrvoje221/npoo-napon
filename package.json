@@ -1,0 +1,13 @@
+{
+  "name": "npoo-napon",
+  "version": "1.0.0",
+  "description": "Prikaz vrijednosti s Beckhoff PLC-a preko MQTT-a",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "mqtt": "^5.17.0"
+  }
+}
