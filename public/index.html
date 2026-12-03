@@ -31,9 +31,8 @@ async function refresh() {
     const v = s.value;
     document.getElementById('value').textContent =
       v === null || v === undefined ? '--' : (typeof v === 'number' ? v.toFixed(1) : String(v));
-    if (!s.mqtt) { st.textContent = '● ' + (s.error || 'Nije spojeno na broker'); st.className = 'err'; }
-    else if (s.fresh) { st.textContent = '● PLC šalje podatke'; st.className = 'ok'; }
-    else { st.textContent = '● Spojeno na broker, ali PLC ne šalje'; st.className = 'warn'; }
+    if (s.fresh) { st.textContent = '● PLC šalje podatke'; st.className = 'ok'; }
+    else { st.textContent = '● Web radi, ali PLC trenutno ne šalje'; st.className = 'warn'; }
     document.getElementById('time').textContent =
       s.received ? 'Zadnja poruka: ' + new Date(s.received).toLocaleTimeString('hr-HR') : '';
   } catch (e) { st.textContent = '● Server nije dostupan'; st.className = 'err'; }
